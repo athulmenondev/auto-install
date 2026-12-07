@@ -1,0 +1,1726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>nody greeter</title>
+
+<style>
+/* ==========================================================================
+0. CUSTOM FONTS
+   ========================================================================== */
+@font-face {
+  font-family: "Anurati";
+  src: url("./font/anurati-regular.otf") format("opentype");
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
+/* ==========================================================================
+1. TOKENS
+   ========================================================================== */
+:root {
+  color-scheme: dark;
+  --font-ui: "Helvetica Neue", "Nimbus Sans", "Nimbus Sans L", "TeX Gyre Heros",
+             Inter, system-ui, -apple-system, sans-serif;
+  --font-display: "Anurati", var(--font-ui);
+  --font-mono: "Hack", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --paper:      #f3f2ee;
+  --paper-2:    #c6c4be;
+  --paper-3:    #8c8a84;
+  --hairline:   #2d3036;
+  --signal:     #f2c200;
+  --error:      #ff8a7a;
+
+  --surface:       #121417;
+  --surface-elev:  #191c20;
+  --surface-field: #202429;
+  --wall-blur:     0px;
+
+  --r-card:  16px;
+  --r-field: 8px;
+  --r-small: 4px;
+
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --speed: 1;
+  --dim: .25;
+}
+
+/* ==========================================================================
+2. BASE
+   ========================================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: #08090a; }
+body {
+  font-family: var(--font-ui);
+  color: var(--paper);
+  overflow: hidden;
+  user-select: none;
+  font-size: 15px;
+  line-height: 1.4;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+.opaque-panel {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+
+/* ==========================================================================
+3. BACKGROUND  (two crossfading layers, compositor-only animation)
+   ========================================================================== */
+.bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+#wallpaper-wrap {
+  transform: scale(1.04);
+  transform-origin: 50% 50%;
+  contain: strict;
+}
+body.use-blur #wallpaper-wrap { filter: blur(var(--wall-blur)); }
+
+.wall-layer {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center center;
+  opacity: 0;
+  z-index: 1;
+  transition: opacity .55s var(--ease);
+}
+.wall-layer.on  { opacity: 1; }
+.wall-layer.top { z-index: 2; }
+
+/* "Slow" is a low-power stepped drift (about one tiny repaint every 2s).
+   "Normal" is smooth. Drift pauses automatically while blur is active,
+   because re-blurring every frame is what makes greeters stutter. */
+body.drift-slow   #wallpaper-wrap { animation: drift 200s steps(100, end) infinite alternate; }
+body.drift-normal #wallpaper-wrap { animation: drift 110s linear infinite alternate; will-change: transform; }
+body.use-blur #wallpaper-wrap,
+body.sheet-open #wallpaper-wrap { animation-play-state: paused; }
+body.use-blur #wallpaper-wrap { animation: none; will-change: auto; }
+
+@keyframes drift {
+  from { transform: translate3d(0, 0, 0) scale(1.04); }
+  to   { transform: translate3d(-1.2%, -1%, 0) scale(1.08); }
+}
+
+#dim { background: #000; opacity: var(--dim); }
+
+/* Stars: drawn once, twinkled with opacity only (no per-frame JS) */
+#stars {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .35s var(--ease), visibility 0s .35s;
+}
+#stars.on { opacity: 1; visibility: visible; transition: opacity .35s var(--ease); }
+#stars canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  animation: twinkle calc(var(--d) / var(--speed)) ease-in-out var(--dl) infinite alternate;
+}
+#stars:not(.on) canvas, body.still #stars canvas { animation-play-state: paused; }
+@keyframes twinkle { from { opacity: .25; } to { opacity: 1; } }
+
+/* ==========================================================================
+4. SHELL & TASK BAR
+   ========================================================================== */
+.app {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  display: grid;
+  grid-template-rows: 46px 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.taskbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 0 16px;
+  border-width: 0 0 1px 0;
+  font-size: 12.5px;
+  animation: barIn .5s var(--ease) backwards;
+}
+
+.bar-left { display: flex; align-items: center; min-width: 0; }
+
+.env-box {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 2px;
+  border: 1px solid var(--signal);
+  background: var(--surface-elev);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.bar-center { display: flex; align-items: center; gap: 8px; }
+.bar-block {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 3px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-elev);
+  color: var(--paper-2);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.bar-block strong { color: var(--paper); font-weight: 600; }
+button.bar-block {
+  border-left: 3px solid var(--signal);
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+button.bar-block:hover {
+  background: var(--surface-field);
+  color: var(--paper);
+  border-color: var(--paper-3);
+  border-left-color: var(--signal);
+}
+button.bar-block:active svg { transform: rotate(-12deg) scale(.92); }
+button.bar-block svg {
+  width: 13px;
+  height: 13px;
+  color: var(--signal);
+  flex: none;
+  transition: transform .25s var(--ease);
+}
+
+.bar-right { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+
+.tool {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-small);
+  background: var(--surface-elev);
+  color: var(--paper-2);
+  display: grid;
+  place-items: center;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.tool:hover { background: var(--surface-field); color: var(--paper); border-color: var(--paper-3); }
+.tool:active { transform: scale(.94); }
+.tool svg { width: 17px; height: 17px; }
+.tool img.power-icon { width: 17px; height: 17px; object-fit: contain; display: block; }
+
+/* ==========================================================================
+5. STAGE & CLOCK
+   ========================================================================== */
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  padding: 0 6vw 5vh;
+  gap: 4vw;
+  transition: opacity .3s var(--ease);
+}
+body.starting .stage { opacity: 0; }
+
+.clock {
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  animation: fadeUp .8s var(--ease) .1s backwards;
+}
+.clock.off { display: none; }
+
+.dial {
+  width: min(40vh, 330px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #101215;
+  border: 1px solid var(--hairline);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .6);
+}
+.dial svg { width: 100%; height: 100%; display: block; }
+
+.dial .ticks {
+  fill: none;
+  stroke: var(--paper-3);
+  stroke-width: 3;
+  stroke-dasharray: .7 9.039;
+  stroke-dashoffset: .35;
+  opacity: .5;
+}
+.dial .hour-dot { fill: var(--paper-2); }
+.dial .hour-dot.cardinal { fill: var(--paper); }
+.dial .numeral {
+  fill: var(--paper-2);
+  font-size: 12.5px;
+  font-weight: 400;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.dial .h-hour   { stroke: var(--paper); stroke-width: 4.5; stroke-linecap: round; }
+.dial .h-minute { stroke: var(--paper); stroke-width: 2.8; stroke-linecap: round; }
+.dial .h-second { stroke: var(--signal); stroke-width: 1.4; stroke-linecap: round; }
+.dial .h-second-weight, .dial .hub-second { fill: var(--signal); }
+.dial .hub { fill: var(--paper); }
+
+/* Hands rotate via CSS around the dial centre */
+.dial .h-hour, .dial .h-minute, .dial #hSecond {
+  transform-box: view-box;
+  transform-origin: 100px 100px;
+}
+/* quartz-style tick with a tiny overshoot */
+.dial.ticking #hSecond { transition: transform .32s cubic-bezier(.3, 1.9, .5, 1); }
+/* sweep runs on a CSS animation: no JavaScript per frame */
+.dial.sweeping #hSecond { animation: sweep 60s linear infinite; }
+@keyframes sweep { to { transform: rotate(360deg); } }
+
+.dial.hide-seconds .second { display: none; }
+.dial.hide-numerals .numerals { display: none; }
+
+.clock-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: 4px 8px;
+}
+
+.anurati-calendar {
+  font-family: var(--font-display);
+  font-size: clamp(28px, 3vw, 42px);
+  line-height: 1.24;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--paper);
+}
+
+.device-label {
+  font-family: var(--font-mono);
+  font-size: clamp(16px, 1.35vw, 20px);
+  font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--paper-2);
+}
+
+/* ==========================================================================
+6. LOGIN CARD
+   ========================================================================== */
+.card {
+  position: relative;
+  overflow: hidden;
+  justify-self: start;
+  width: min(540px, 100%);
+  border-radius: var(--r-card);
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, .6);
+  animation: rise .7s var(--ease) .15s backwards;
+  transition: opacity .28s var(--ease), transform .28s var(--ease);
+}
+.card::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--signal);
+  transform-origin: left center;
+  animation: line .9s var(--ease) .5s backwards;
+  z-index: 2;
+}
+.card.leaving { opacity: 0; transform: translate3d(0, -6px, 0) scale(.985); pointer-events: none; }
+
+.who {
+  padding: 32px 20px;
+  border-right: 1px solid var(--hairline);
+  background: var(--surface-elev);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.avatar {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--surface-field);
+  border: 2px solid var(--hairline);
+  transition: border-color .25s ease;
+}
+.card:focus-within .avatar { border-color: var(--signal); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avatar svg { width: 44px; height: 44px; color: var(--paper-2); }
+.avatar .initial { font-size: 38px; font-weight: 300; line-height: 1; color: var(--paper); }
+.who .name { margin-top: 14px; font-size: 18px; font-weight: 600; color: var(--paper); }
+
+.form {
+  padding: 28px 26px 22px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+}
+.form .field + .field { margin-top: 14px; }
+.form label { display: block; font-size: 13px; color: var(--paper-2); margin-bottom: 6px; }
+
+.locked {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: var(--r-field);
+  border: 1px dashed var(--hairline);
+  background: var(--surface-elev);
+  cursor: not-allowed;
+}
+.locked input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: 0;
+  color: var(--paper-2);
+  cursor: not-allowed;
+  caret-color: transparent;
+  user-select: none;
+}
+.locked svg { width: 15px; height: 15px; color: var(--paper-3); flex: none; }
+
+.pw {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 46px;
+  padding-left: 12px;
+  border-radius: var(--r-field);
+  background: var(--surface-field);
+  border: 1px solid var(--hairline);
+  transition: background .2s ease, border-color .2s ease;
+}
+.pw::after {
+  content: "";
+  position: absolute;
+  left: 10px; right: 10px; bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--signal);
+  transform: scaleX(0);
+  transition: transform .35s var(--ease), background .2s ease;
+}
+.pw:focus-within { background: #262b31; border-color: var(--paper-3); }
+.pw:focus-within::after { transform: scaleX(1); }
+.pw.error { border-color: var(--error); }
+.pw.error::after { background: var(--error); transform: scaleX(1); }
+.pw input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  caret-color: var(--signal);
+  letter-spacing: .04em;
+  color: var(--paper);
+}
+.pw input::placeholder { color: var(--paper-3); letter-spacing: 0; }
+.reveal {
+  border: 0;
+  background: transparent;
+  color: var(--paper-2);
+  font-size: 13px;
+  padding: 0 10px;
+  height: 30px;
+  border-radius: var(--r-small);
+  transition: background .15s ease, color .15s ease;
+}
+.reveal:hover { color: var(--paper); background: var(--surface-elev); }
+.go {
+  width: 38px;
+  height: 38px;
+  margin: 0 3px 0 2px;
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  background: var(--signal);
+  color: #111111;
+  display: grid;
+  place-items: center;
+  transition: filter .15s ease, transform .15s var(--ease);
+}
+.go:hover { filter: brightness(1.08); }
+.go:active { transform: scale(.94); }
+.go svg { width: 18px; height: 18px; transition: transform .25s var(--ease); }
+.go:hover svg { transform: translateX(2px); }
+.go .spin {
+  display: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, .25);
+  border-top-color: #111111;
+  animation: spin .8s linear infinite;
+}
+.go.busy svg { display: none; }
+.go.busy .spin { display: block; }
+
+.msg { min-height: 20px; margin-top: 8px; font-size: 13px; color: var(--error); }
+.msg.ok { color: var(--paper); }
+.msg.caps { color: var(--signal); }
+
+.status {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 12.5px;
+  color: var(--paper-3);
+}
+.ind {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: color .2s ease;
+}
+.ind svg { width: 14px; height: 14px; }
+.ind.on { color: var(--paper); }
+.ind.caps.on { color: var(--signal); }
+
+.shake { animation: shake .35s cubic-bezier(.36,.07,.19,.97) both; }
+
+/* ==========================================================================
+7. SETTINGS SHEET & POWER MENU
+   ========================================================================== */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s var(--ease);
+}
+.scrim.open { opacity: .65; pointer-events: auto; }
+
+.sheet {
+  position: fixed;
+  max-width: 100vw;
+  z-index: 21;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(360px, 100vw);
+  background: #121417;
+  border-left: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  transform: translate3d(100%, 0, 0);
+  visibility: hidden;
+  transition: transform .28s var(--ease), visibility 0s .28s;
+}
+.sheet.open { transform: translate3d(0, 0, 0); visibility: visible; transition: transform .28s var(--ease); }
+.sheet-head {
+  height: 56px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 24px;
+  border-bottom: 1px solid var(--hairline);
+  background: #171a1e;
+}
+.sheet-head h2 { margin: 0; font-size: 16px; font-weight: 500; }
+.sheet-body { overflow-y: auto; padding: 4px 24px 32px; background: #121417; overscroll-behavior: contain; }
+
+.sec { padding: 20px 0; border-bottom: 1px solid var(--hairline); }
+.sec:last-child { border-bottom: 0; }
+.sec h3 { margin: 0 0 12px; font-size: 14px; font-weight: 500; }
+.sheet.open .sec { animation: secIn .4s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 45ms + 90ms); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; color: var(--paper-2); font-size: 14px; }
+.row small { display: block; color: var(--paper-3); font-size: 12px; }
+.range-wrap { display: inline-flex; align-items: center; gap: 8px; }
+.range-val { min-width: 34px; text-align: right; font-size: 12px; color: var(--paper-3); }
+
+.walls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.wall {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--paper-2);
+  overflow: hidden;
+}
+.wall span { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wall i {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 6px;
+  background-color: #1a1d22;
+  border: 1px solid var(--hairline);
+  overflow: hidden;
+  transition: border-color .2s ease, transform .2s var(--ease);
+}
+.wall i img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.wall:hover i { transform: translateY(-1px); border-color: var(--paper-3); }
+.wall[aria-checked="true"] { color: var(--paper); }
+.wall[aria-checked="true"] i { border-color: var(--signal); }
+
+.btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--r-small);
+  border: 1px solid var(--hairline);
+  background: var(--surface-elev);
+  font-size: 13px;
+  white-space: nowrap;
+  transition: background .15s ease;
+}
+.btn:hover { background: var(--surface-field); }
+.btn:active { transform: scale(.97); }
+
+.seg {
+  display: inline-grid;
+  grid-auto-flow: column;
+  padding: 2px;
+  border-radius: var(--r-small);
+  background: #0b0d0f;
+  border: 1px solid var(--hairline);
+}
+.seg button {
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--paper-2);
+  transition: background .18s ease, color .18s ease;
+}
+.seg button[aria-checked="true"] { background: var(--paper); color: #111111; font-weight: 500; }
+
+.toggle { position: relative; width: 38px; height: 22px; flex: none; }
+.toggle input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.toggle span { position: absolute; inset: 0; border-radius: 11px; background: #2e3238; transition: background .15s ease; }
+.toggle span::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--paper);
+  transition: transform .2s var(--ease), background .15s ease;
+}
+.toggle input:checked + span { background: var(--paper); }
+.toggle input:checked + span::after { transform: translateX(16px); background: #111111; }
+.toggle input:focus-visible + span { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+.select {
+  height: 32px;
+  padding: 0 28px 0 10px;
+  border-radius: var(--r-small);
+  border: 1px solid var(--hairline);
+  background-color: var(--surface-elev);
+  appearance: none;
+  -webkit-appearance: none;
+  font-size: 13px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' fill='none' stroke='%23bbb' stroke-width='2.5' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+.select option { background: #121417; }
+input[type="range"] { width: 108px; accent-color: var(--signal); }
+
+.menu {
+  position: fixed;
+  z-index: 30;
+  top: 52px;
+  right: 12px;
+  min-width: 180px;
+  padding: 5px;
+  border-radius: 8px;
+  background: #14171a;
+  border: 1px solid var(--hairline);
+  opacity: 0;
+  transform: translate3d(0, -6px, 0) scale(.98);
+  transform-origin: top right;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .15s ease, transform .2s var(--ease), visibility 0s .2s;
+}
+.menu.open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity .15s ease, transform .2s var(--ease);
+}
+.menu button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 14px;
+  color: var(--paper-2);
+  transition: background .12s ease, color .12s ease;
+}
+.menu button:hover, .menu button:focus-visible { background: var(--surface-field); color: var(--paper); outline: none; }
+.menu button[data-power="shutdown"]:hover svg { color: var(--error); }
+.menu svg { width: 15px; height: 15px; }
+.menu hr { border: 0; border-top: 1px solid var(--hairline); margin: 4px 6px; }
+
+.notice {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  bottom: 24px;
+  transform: translate3d(-50%, 8px, 0);
+  padding: 9px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+  background: #14171a;
+  border: 1px solid var(--hairline);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s ease, transform .2s var(--ease);
+}
+.notice.show { opacity: 1; transform: translate3d(-50%, 0, 0); }
+
+/* ==========================================================================
+8. KEYFRAMES
+   ========================================================================== */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shake {
+  15%, 85% { transform: translate3d(-2px, 0, 0); }
+  30%, 70% { transform: translate3d(5px, 0, 0); }
+  45%      { transform: translate3d(-7px, 0, 0); }
+  60%      { transform: translate3d(6px, 0, 0); }
+}
+@keyframes rise   { from { opacity: 0; transform: translate3d(0, 14px, 0); } }
+@keyframes fadeUp { from { opacity: 0; transform: translate3d(0, 10px, 0); } }
+@keyframes barIn  { from { opacity: 0; transform: translate3d(0, -8px, 0); } }
+@keyframes line   { from { transform: scaleX(0); } }
+@keyframes secIn  { from { opacity: 0; transform: translate3d(10px, 0, 0); } }
+
+/* ==========================================================================
+9. RESPONSIVE & REDUCED MOTION
+   ========================================================================== */
+@media (max-width: 1120px) {
+  .bar-center .bar-block:first-child { display: none; }
+}
+@media (max-width: 960px) {
+  body { overflow-y: auto; overflow-x: hidden; }
+  .stage { grid-template-columns: minmax(0, 1fr); padding: 28px 20px 40px; gap: 32px; }
+  .card { justify-self: center; }
+  .dial { width: min(38vh, 300px); }
+  .bar-center { display: none; }
+  .taskbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .status { gap: 12px; font-size: 12px; }
+}
+@media (max-width: 560px) {
+  .card { grid-template-columns: minmax(0, 1fr); }
+  .who {
+    flex-direction: row;
+    gap: 16px;
+    text-align: left;
+    border-right: 0;
+    border-bottom: 1px solid var(--hairline);
+    padding: 20px;
+  }
+  .avatar { width: 64px; height: 64px; }
+  .avatar .initial { font-size: 28px; }
+  .who .name { margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: .01ms !important;
+  }
+  .shake { animation: none !important; }
+}
+</style>
+</head>
+
+<body>
+  <div class="bg" id="wallpaper-wrap" aria-hidden="true">
+    <div class="wall-layer" id="wallA"></div>
+    <div class="wall-layer" id="wallB"></div>
+  </div>
+  <div class="bg" id="stars" aria-hidden="true"></div>
+  <div class="bg" id="dim" aria-hidden="true"></div>
+
+  <div class="app">
+    <header class="taskbar opaque-panel">
+      <div class="bar-left">
+        <span class="env-box" id="barSession">i3</span>
+      </div>
+
+      <div class="bar-center">
+        <div class="bar-block num" id="barDate">Sat, Dec 5</div>
+        <div class="bar-block num" id="barClock"><strong id="barTime">10:09 PM</strong></div>
+        <button type="button" class="bar-block" id="cycleWall" title="Cycle wallpaper in ./wallpapers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>
+          <span id="barWallName">0057</span>
+        </button>
+      </div>
+
+      <div class="bar-right">
+        <button class="tool" id="openSettings" aria-label="Settings" aria-haspopup="dialog" aria-controls="sheet">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        </button>
+        <button class="tool" id="openPower" aria-label="Power" aria-haspopup="menu" aria-expanded="false" aria-controls="powerMenu">
+          <img class="power-icon" id="powerIcon" src="./power_button.png" alt="" />
+        </button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <section class="clock" id="clock" aria-label="Clock">
+        <div class="dial" id="dial">
+          <svg viewBox="0 0 200 200" role="img" id="dialSvg" aria-label="Clock">
+            <circle class="ticks" cx="100" cy="100" r="93" transform="rotate(-90 100 100)"/>
+            <g id="indices"></g>
+            <g class="numerals" id="numerals"></g>
+            <line class="h-hour"   id="hHour"   x1="100" y1="110" x2="100" y2="54"/>
+            <line class="h-minute" id="hMinute" x1="100" y1="112" x2="100" y2="28"/>
+            <circle class="hub" cx="100" cy="100" r="4.2"/>
+            <g class="second" id="hSecond">
+              <line class="h-second" x1="100" y1="122" x2="100" y2="22"/>
+              <circle class="h-second-weight" cx="100" cy="118" r="2.8"/>
+              <circle class="hub-second" cx="100" cy="100" r="2.4"/>
+            </g>
+          </svg>
+        </div>
+
+        <div class="clock-meta">
+          <div class="anurati-calendar num" id="anuratiDate">05 - SATURDAY<br />DEC - 2026</div>
+          <div class="device-label" id="deviceLabel">__DEVICE_NAME__</div>
+        </div>
+      </section>
+
+      <section class="card opaque-panel" id="card" aria-label="Log in">
+        <aside class="who">
+          <div class="avatar" id="avatar" aria-hidden="true"></div>
+          <div class="name" id="displayName">__DISPLAY_NAME__</div>
+        </aside>
+
+        <form class="form" id="form" autocomplete="off" novalidate>
+          <div class="field">
+            <label for="username">User</label>
+            <div class="locked" title="Locked active user">
+              <input id="username" type="text" value="__USER__" readonly aria-readonly="true" tabindex="-1" />
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-label="Locked"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="password">Password</label>
+            <div class="pw" id="pwBox">
+              <input id="password" type="password" spellcheck="false" autocomplete="current-password" placeholder="Enter password" aria-describedby="msg" />
+              <button type="button" class="reveal" id="reveal" aria-pressed="false">Show</button>
+              <button type="submit" class="go" id="go" aria-label="Log in">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 7l5 5-5 5"/></svg>
+                <span class="spin" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="msg" id="msg" role="status" aria-live="polite"></div>
+          </div>
+
+          <div class="status" aria-label="Keyboard lock status">
+            <span class="ind caps" id="caps">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 4 5 11h4v5h6v-5h4z"/><path d="M9 20h6"/></svg>
+              <span id="capsText">Caps</span>
+            </span>
+            <span class="ind numlock" id="numlock">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 4 8 20M16 4l-2 16M5 9h15M4 15h15"/></svg>
+              <span id="numText">Num</span>
+            </span>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <div class="menu" id="powerMenu" role="menu" aria-label="Power">
+    <button role="menuitem" data-power="suspend">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 13.5A8 8 0 1 1 10.5 4a6.5 6.5 0 0 0 9.5 9.5z"/></svg>Suspend
+    </button>
+    <button role="menuitem" data-power="restart">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5"/><path d="M20 4v4.5h-4.5"/></svg>Restart
+    </button>
+    <hr />
+    <button role="menuitem" data-power="shutdown">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3v8"/><path d="M17.7 6.6a8 8 0 1 1-11.4 0"/></svg>Shut down
+    </button>
+  </div>
+
+  <div class="scrim" id="scrim"></div>
+  <aside class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-head">
+      <h2 id="sheetTitle">Settings</h2>
+      <button class="tool" id="closeSettings" aria-label="Close settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+
+      <div class="sec" style="--i:0">
+        <h3>Wallpaper</h3>
+        <div class="walls" id="walls" role="radiogroup" aria-label="Wallpaper"></div>
+        <div class="row" style="margin-top:14px">
+          <span>Blur<small>Optional background blur (pauses drift)</small></span>
+          <div class="range-wrap">
+            <input type="range" id="blurRange" min="0" max="24" step="2" aria-label="Blur wallpaper" />
+            <span class="range-val num" id="blurVal">0px</span>
+          </div>
+        </div>
+        <div class="row">
+          <span>Darken<small>Background dimming level</small></span>
+          <div class="range-wrap">
+            <input type="range" id="dimRange" min="0" max="70" step="5" aria-label="Darken wallpaper" />
+            <span class="range-val num" id="dimVal">25%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec" style="--i:1">
+        <h3>Motion</h3>
+        <div class="row">
+          <span>Background drift<small>Slow uses less power</small></span>
+          <div class="seg" id="motionSeg" role="radiogroup" aria-label="Background drift">
+            <button type="button" role="radio" data-val="off">Off</button>
+            <button type="button" role="radio" data-val="slow">Slow</button>
+            <button type="button" role="radio" data-val="normal">Normal</button>
+          </div>
+        </div>
+        <div class="row">
+          <span>Stars</span>
+          <label class="toggle"><input type="checkbox" id="optStars" /><span></span></label>
+        </div>
+      </div>
+
+      <div class="sec" style="--i:2">
+        <h3>Clock</h3>
+        <div class="row">
+          <span>Show clock</span>
+          <label class="toggle"><input type="checkbox" id="optClock" /><span></span></label>
+        </div>
+        <div class="row">
+          <span>Second hand</span>
+          <div class="seg" id="secondSeg" role="radiogroup" aria-label="Second hand">
+            <button type="button" role="radio" data-val="sweep">Sweep</button>
+            <button type="button" role="radio" data-val="tick">Tick</button>
+            <button type="button" role="radio" data-val="hidden">Off</button>
+          </div>
+        </div>
+        <div class="row">
+          <span>Numbers on dial</span>
+          <label class="toggle"><input type="checkbox" id="optNumerals" /><span></span></label>
+        </div>
+      </div>
+
+      <div class="sec" style="--i:3">
+        <h3>Session</h3>
+        <div class="row">
+          <label for="sessionSelect">Environment</label>
+          <select class="select" id="sessionSelect"></select>
+        </div>
+        <div class="row">
+          <span>Restore defaults</span>
+          <button class="btn" id="reset" type="button">Restore</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="notice" id="notice" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+
+/* ==========================================================================
+   CONFIG
+   ========================================================================== */
+const WALLPAPER_REL_DIR = "./wallpapers/";
+/* Optional small previews for the settings grid. If a file is missing the
+   full wallpaper is used instead, so nothing breaks without them. */
+const THUMB_REL_DIR = "./wallpapers/thumbs/";
+/* nody-greeter's theme_utils IPC handler can crash the main process
+   (getPrototypeOf on null/undefined), so the folder scan is OFF by default.
+   Wallpapers come from CONFIG.WALLPAPER_FILES below. Set to true only if
+   your nody-greeter build handles theme_utils.dirlist correctly. */
+const SCAN_WALLPAPER_DIR = false;
+
+const CONFIG = {
+  USERNAME:         "__USER__",
+  DISPLAY_NAME:     "__DISPLAY_NAME__",
+  DEVICE_TEXT:      "__DEVICE_NAME__",
+  SESSIONS:         ["i3"],
+  AVATAR_SRC:       "./avatar.png",
+  AVATAR_FALLBACK:  "initial",
+  WALLPAPER_FILES: [
+    "wall_01.jpg", "wall_02.jpg", "wall_03.jpg", "wall_04.jpg",
+    "wall_06.jpg", "wall_07.jpg", "wall_08.png", "wall_09.png",
+    "wall_10.jpg", "wall_11.jpg", "wall_12.jpg",
+  ],
+};
+
+function toWallpaperEntry(filePath) {
+  const filename = String(filePath).split("/").pop();
+  return {
+    id: filename,
+    name: filename.replace(/\.[^.]+$/, ""),
+    src: `${WALLPAPER_REL_DIR}${filename}`,
+    thumb: `${THUMB_REL_DIR}${filename}`,
+  };
+}
+
+let WALLPAPERS = CONFIG.WALLPAPER_FILES.map(toWallpaperEntry);
+
+/* ==========================================================================
+   STATE
+   ========================================================================== */
+const STORE_KEY = "nody-greeter-v11";
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const DEFAULTS = {
+  wallpaper: "0057.jpg",
+  blur: 0,
+  dim: 25,
+  motion: reducedMotion ? "off" : "slow",
+  stars: false,
+  showClock: true,
+  secondHand: "tick",
+  numerals: true,
+  session: "i3",
+};
+
+const settings = (() => {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch (_) {}
+  return { ...DEFAULTS, ...saved };
+})();
+function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (_) {} }
+
+const $  = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const SVGNS = "http://www.w3.org/2000/svg";
+
+let noticeTimer;
+function notice(text) {
+  const n = $("#notice");
+  n.textContent = text; n.classList.add("show");
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => n.classList.remove("show"), 2200);
+}
+
+function syncSessionUI() { $("#barSession").textContent = settings.session; }
+
+/* ==========================================================================
+   IDENTITY
+   ========================================================================== */
+function renderIdentity() {
+  $("#username").value = CONFIG.USERNAME;
+  $("#displayName").textContent = CONFIG.DISPLAY_NAME;
+  $("#deviceLabel").textContent = CONFIG.DEVICE_TEXT;
+  syncSessionUI();
+
+  if (document.fonts && typeof document.fonts.load === "function") {
+    document.fonts.load('36px "Anurati"', "05 - SATURDAY DEC - 2026").then(loaded => {
+      if (!loaded.length) $("#anuratiDate").style.fontFamily = "var(--font-ui)";
+    }).catch(() => {});
+  }
+
+  /* Power icon fallback (kept independent of the avatar path) */
+  const pwrImg = $("#powerIcon");
+  if (pwrImg) {
+    pwrImg.onerror = () => {
+      const svg = document.createElementNS(SVGNS, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "1.7");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.innerHTML = `<path d="M12 3v8"/><path d="M17.7 6.6a8 8 0 1 1-11.4 0"/>`;
+      pwrImg.replaceWith(svg);
+    };
+    if (pwrImg.complete && pwrImg.naturalWidth === 0) pwrImg.onerror();
+  }
+
+  const el = $("#avatar");
+  const fallback = () => {
+    el.innerHTML = CONFIG.AVATAR_FALLBACK === "icon"
+      ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="9" r="3.6"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/></svg>`
+      : `<span class="initial">${CONFIG.DISPLAY_NAME.trim().charAt(0).toUpperCase()}</span>`;
+  };
+
+  if (!CONFIG.AVATAR_SRC) return fallback();
+  fallback(); /* show the initial instantly, swap when the photo is ready */
+  const img = new Image();
+  img.alt = CONFIG.DISPLAY_NAME;
+  img.decoding = "async";
+  img.onload = () => { el.innerHTML = ""; el.appendChild(img); };
+  img.src = CONFIG.AVATAR_SRC;
+}
+
+/* ==========================================================================
+   WALLPAPER  (two layers, decode before swap, no full-frame repaint)
+   ========================================================================== */
+const wallLayers = [$("#wallA"), $("#wallB")];
+let frontLayer = null;
+let shownSrc = "";
+let wallSwapToken = 0;
+let wallGridDirty = true;
+let dirScanned = false;
+let wallApplied = false;
+
+function currentWallpaper() {
+  return WALLPAPERS.find(w => w.id === settings.wallpaper) || WALLPAPERS[0];
+}
+
+function applyWallpaperFilters() {
+  document.body.classList.toggle("use-blur", settings.blur > 0);
+  const rs = document.documentElement.style;
+  rs.setProperty("--wall-blur", `${settings.blur}px`);
+  rs.setProperty("--dim", settings.dim / 100);
+  $("#blurVal").textContent = `${settings.blur}px`;
+  $("#dimVal").textContent = `${settings.dim}%`;
+}
+
+function applyWallpaper(fade = true) {
+  const w = currentWallpaper();
+  if (!w) return;
+  wallApplied = true;
+
+  $("#barWallName").textContent = w.name;
+  syncWallGrid();
+  if (w.src === shownSrc) return;
+
+  const token = ++wallSwapToken;
+  const img = new Image();
+  img.decoding = "async";
+  img.src = w.src;
+
+  const show = () => {
+    if (token !== wallSwapToken) return;
+    const next = wallLayers.find(l => l !== frontLayer) || wallLayers[0];
+    const prev = frontLayer;
+    next.style.backgroundImage = `url("${w.src.replace(/"/g, "%22")}")`;
+    next.classList.add("top");
+    if (prev) prev.classList.remove("top");
+
+    if (!fade || reducedMotion || !prev) {
+      next.style.transition = "none";
+      next.classList.add("on");
+      void next.offsetWidth;
+      next.style.transition = "";
+      if (prev) prev.classList.remove("on");
+    } else {
+      next.classList.add("on");
+      setTimeout(() => { if (token === wallSwapToken) prev.classList.remove("on"); }, 650);
+    }
+    frontLayer = next;
+    shownSrc = w.src;
+  };
+
+  /* decode off the main thread first so the swap never stalls a frame */
+  if (typeof img.decode === "function") img.decode().then(show, () => {});
+  else { img.onload = show; }
+}
+
+function cycleWallpaper() {
+  if (!WALLPAPERS.length) return;
+  const cur = currentWallpaper();
+  const idx = WALLPAPERS.findIndex(w => w.id === cur.id);
+  settings.wallpaper = WALLPAPERS[(idx + 1) % WALLPAPERS.length].id;
+  save();
+  applyWallpaper(true);
+}
+$("#cycleWall").addEventListener("click", cycleWallpaper);
+
+/* Settings grid is built lazily (first time the sheet opens) with small,
+   lazy-loaded thumbnails instead of decoding every full wallpaper. */
+function buildWallGrid() {
+  const grid = $("#walls");
+  grid.textContent = "";
+  const frag = document.createDocumentFragment();
+  WALLPAPERS.forEach(w => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "wall";
+    b.dataset.id = w.id;
+    b.title = w.id;
+    b.setAttribute("role", "radio");
+
+    const box = document.createElement("i");
+    const img = new Image();
+    img.alt = "";
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.onerror = () => { if (!img.dataset.fb) { img.dataset.fb = "1"; img.src = w.src; } };
+    img.src = w.thumb;
+    box.appendChild(img);
+
+    const label = document.createElement("span");
+    label.textContent = w.name;
+    b.append(box, label);
+
+    b.addEventListener("click", () => {
+      if (settings.wallpaper === w.id) return;
+      settings.wallpaper = w.id;
+      save();
+      applyWallpaper(true);
+    });
+    frag.appendChild(b);
+  });
+  grid.appendChild(frag);
+  wallGridDirty = false;
+  syncWallGrid();
+}
+
+function syncWallGrid() {
+  if (wallGridDirty) return;
+  const activeId = currentWallpaper()?.id;
+  $$(".wall", $("#walls")).forEach(b => b.setAttribute("aria-checked", String(b.dataset.id === activeId)));
+}
+
+function initWallpapers() {
+  const utils = SCAN_WALLPAPER_DIR ? window.theme_utils : null;
+  if (utils && typeof utils.dirlist === "function") {
+    if (dirScanned) return;
+    dirScanned = true;
+    try {
+      utils.dirlist("wallpapers", true, files => {
+        const valid = (Array.isArray(files) ? files : []).filter(f => /\.(jpe?g|png|webp|avif|svg)$/i.test(f));
+        if (valid.length) { WALLPAPERS = valid.map(toWallpaperEntry); wallGridDirty = true; }
+        applyWallpaper(false);
+      });
+    } catch (_) { applyWallpaper(false); }
+  } else if (!wallApplied) {
+    applyWallpaper(false);
+  }
+}
+
+/* ==========================================================================
+   STARS  (drawn once into 3 layers, twinkle is pure CSS)
+   ========================================================================== */
+function rng(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const Stars = (() => {
+  const root = $("#stars");
+  let built = false, visible = false, resizeT = 0;
+
+  function layout() {
+    root.textContent = "";
+    const w = Math.max(1, Math.floor(innerWidth * .5));
+    const h = Math.max(1, Math.floor(innerHeight * .5));
+    const durations = [5, 7.5, 10];
+    const ctxs = durations.map((d, i) => {
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      c.style.setProperty("--d", `${d}s`);
+      c.style.setProperty("--dl", `${-i * 2.3}s`);
+      root.appendChild(c);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#f3f2ee";
+      return ctx;
+    });
+    const r = rng(42);
+    for (let i = 0; i < 70; i++) {
+      const x = Math.round(r() * w);
+      const y = Math.round(Math.pow(r(), 1.6) * h * .55);
+      const s = r() < .15 ? 2 : 1;
+      const a = .3 + r() * .6;
+      const ctx = ctxs[i % 3];
+      ctx.globalAlpha = a;
+      ctx.fillRect(x, y, s, s);
+    }
+    built = true;
+  }
+
+  addEventListener("resize", () => {
+    if (!visible) { built = false; return; }
+    clearTimeout(resizeT);
+    resizeT = setTimeout(layout, 200);
+  });
+
+  return {
+    setVisible(v) {
+      visible = v;
+      if (v && !built) layout();
+      root.classList.toggle("on", v);
+    },
+  };
+})();
+
+const SPEEDS = { off: 0, slow: .5, normal: 1 };
+function applyMotion() {
+  const m = SPEEDS[settings.motion] === undefined ? "slow" : settings.motion;
+  const b = document.body.classList;
+  b.toggle("still", m === "off");
+  b.toggle("drift-slow", m === "slow");
+  b.toggle("drift-normal", m === "normal");
+  document.documentElement.style.setProperty("--speed", SPEEDS[m] || 1);
+}
+
+/* ==========================================================================
+   CLOCK  (one aligned 1s timer, CSS-driven hands)
+   ========================================================================== */
+const Clock = (() => {
+  const hH = $("#hHour"), hM = $("#hMinute"), hS = $("#hSecond");
+  const dial = $("#dial");
+  const anuratiDate = $("#anuratiDate"), barDate = $("#barDate"), barTime = $("#barTime");
+  const daysShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const daysFull = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+  const monthsShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthsFull = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  let textKey = "", timer = 0, lastS = -1, turns = 0, sweepSynced = false;
+
+  const idx = $("#indices"), nums = $("#numerals");
+  const frag = document.createDocumentFragment(), nfrag = document.createDocumentFragment();
+  for (let n = 1; n <= 12; n++) {
+    const rad = (n * 30 * Math.PI) / 180;
+    const dot = document.createElementNS(SVGNS, "circle");
+    dot.setAttribute("class", n % 3 === 0 ? "hour-dot cardinal" : "hour-dot");
+    dot.setAttribute("cx", (100 + Math.sin(rad) * 86).toFixed(2));
+    dot.setAttribute("cy", (100 - Math.cos(rad) * 86).toFixed(2));
+    dot.setAttribute("r", n % 3 === 0 ? "2.1" : "1.5");
+    frag.appendChild(dot);
+
+    const t = document.createElementNS(SVGNS, "text");
+    t.setAttribute("class", "numeral");
+    t.setAttribute("x", (100 + Math.sin(rad) * 68).toFixed(2));
+    t.setAttribute("y", (100 - Math.cos(rad) * 68).toFixed(2));
+    t.textContent = n;
+    nfrag.appendChild(t);
+  }
+  idx.appendChild(frag);
+  nums.appendChild(nfrag);
+
+  const rot = (el, deg) => { el.style.transform = `rotate(${deg.toFixed(2)}deg)`; };
+  const isSweep = () => settings.secondHand === "sweep" && !reducedMotion;
+
+  function tick() {
+    const now = new Date();
+    const ms = now.getMilliseconds(), s = now.getSeconds(), m = now.getMinutes(), h = now.getHours();
+
+    /* taskbar + date text: only touch the DOM when the minute changes */
+    const key = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${h}-${m}`;
+    if (key !== textKey) {
+      textKey = key;
+      const h12 = h % 12 || 12;
+      const mm = String(m).padStart(2, "0");
+      const ap = h < 12 ? "AM" : "PM";
+      anuratiDate.innerHTML = `${String(now.getDate()).padStart(2, "0")} - ${daysFull[now.getDay()]}<br />${monthsFull[now.getMonth()]} - ${now.getFullYear()}`;
+      barDate.textContent = `${daysShort[now.getDay()]}, ${monthsShort[now.getMonth()]} ${now.getDate()}`;
+      barTime.textContent = `${h12}:${mm} ${ap}`;
+      $("#dialSvg").setAttribute("aria-label", `${h12}:${mm} ${ap}`);
+    }
+
+    if (!settings.showClock) return;
+
+    const min = m + s / 60;
+    rot(hM, min * 6);
+    rot(hH, ((h % 12) + min / 60) * 30);
+
+    if (settings.secondHand === "hidden") return;
+    if (isSweep()) {
+      if (!sweepSynced || s === 0) {
+        hS.style.animationDelay = `-${(s + ms / 1000).toFixed(3)}s`;
+        sweepSynced = true;
+      }
+    } else {
+      if (s < lastS) turns++;
+      lastS = s;
+      rot(hS, turns * 360 + s * 6);
+    }
+  }
+
+  function loop() {
+    clearTimeout(timer);
+    if (document.hidden) return;
+    tick();
+    timer = setTimeout(loop, 1000 - (Date.now() % 1000) + 8);
+  }
+
+  function restart() { sweepSynced = false; loop(); }
+  document.addEventListener("visibilitychange", restart);
+
+  return {
+    start() { restart(); },
+    apply() {
+      $("#clock").classList.toggle("off", !settings.showClock);
+      dial.classList.toggle("hide-seconds", settings.secondHand === "hidden");
+      dial.classList.toggle("hide-numerals", !settings.numerals);
+      const sweep = isSweep();
+      dial.classList.toggle("sweeping", sweep);
+      dial.classList.toggle("ticking", !sweep && !reducedMotion);
+      if (sweep) hS.style.transform = "";
+      turns = 0; lastS = -1;
+      restart();
+    },
+  };
+})();
+
+/* ==========================================================================
+   KEYBOARD LOCK INDICATORS
+   ========================================================================== */
+(() => {
+  const caps = $("#caps"), num = $("#numlock"), msg = $("#msg");
+  let capsOn = null, numOn = null;
+
+  function applyCaps(state) {
+    const c = Boolean(state);
+    if (c === capsOn) return;
+    capsOn = c;
+    caps.classList.toggle("on", c);
+    $("#capsText").textContent = c ? "Caps On" : "Caps";
+    if (c && !msg.textContent) {
+      msg.textContent = "Caps Lock is on.";
+      msg.className = "msg caps";
+    } else if (!c && msg.classList.contains("caps")) {
+      msg.textContent = "";
+      msg.className = "msg";
+    }
+  }
+
+  function applyNum(state) {
+    const n = Boolean(state);
+    if (n === numOn) return;
+    numOn = n;
+    num.classList.toggle("on", n);
+    $("#numText").textContent = n ? "Num On" : "Num";
+  }
+
+  function read(e) {
+    if (!e) return;
+    if (typeof e.getModifierState === "function") {
+      applyCaps(e.getModifierState("CapsLock"));
+      const nState = e.getModifierState("NumLock");
+      if (typeof nState === "boolean") applyNum(nState);
+    }
+    if (e.type === "keydown") {
+      if (e.code === "CapsLock" || e.key === "CapsLock") applyCaps(!(capsOn ?? false));
+      else if (e.code === "NumLock" || e.key === "NumLock") applyNum(!(numOn ?? false));
+      else if (e.location === KeyboardEvent.DOM_KEY_LOCATION_NUMPAD && numOn === null) applyNum(true);
+    }
+  }
+
+  ["keydown", "keyup", "mousedown", "focusin"].forEach(t => document.addEventListener(t, read, { passive: true }));
+})();
+
+/* ==========================================================================
+   AUTH (LightDM)
+   ========================================================================== */
+const Auth = (() => {
+  const form = $("#form"), pw = $("#password"), box = $("#pwBox"), msg = $("#msg"), go = $("#go");
+  let busy = false, authStarted = false, started = false, pendingSecret = null, wired = false;
+
+  function setBusy(on) { busy = on; go.classList.toggle("busy", on); pw.readOnly = on; }
+
+  function fail(text) {
+    setBusy(false);
+    msg.textContent = text; msg.className = "msg"; box.classList.add("error");
+    form.classList.remove("shake"); void form.offsetWidth; form.classList.add("shake");
+    pw.focus(); pw.select();
+  }
+
+  function begin() {
+    const ld = window.lightdm;
+    if (started || authStarted || !ld || typeof ld.authenticate !== "function") return;
+    authStarted = true;
+    try { ld.authenticate(CONFIG.USERNAME); } catch (_) { authStarted = false; }
+  }
+
+  function onPrompt(text, type) {
+    const isSecret = type !== 0 && type !== "text";
+    const ld = window.lightdm;
+    if (pendingSecret !== null && isSecret && ld && typeof ld.respond === "function") {
+      const secret = pendingSecret; pendingSecret = null; ld.respond(secret); return;
+    }
+    setBusy(false);
+    pw.type = isSecret ? "password" : "text";
+    pw.placeholder = (text || "Enter password").replace(/:\s*$/, "");
+    pw.focus();
+  }
+
+  function onMessage(text, type) {
+    if (!text) return;
+    msg.textContent = text;
+    msg.className = (type === 1 || type === "error") ? "msg" : "msg ok";
+  }
+
+  function onComplete() {
+    authStarted = false; pendingSecret = null;
+    const ld = window.lightdm;
+    if (!ld) return;
+    let authed = false;
+    try { authed = !!ld.is_authenticated; } catch (_) {}
+    if (authed) {
+      if (started) return;
+      started = true;
+      msg.textContent = `Starting ${settings.session}…`; msg.className = "msg ok";
+      setTimeout(() => { $("#card").classList.add("leaving"); document.body.classList.add("starting"); }, 180);
+      setTimeout(() => {
+        /* only ever pass a session key LightDM actually knows about */
+        let key = settings.session;
+        try {
+          if (Array.isArray(ld.sessions) && ld.sessions.length && !ld.sessions.some(s => s.key === key)) {
+            key = ld.default_session || ld.sessions[0].key;
+          }
+        } catch (_) {}
+        try {
+          if (typeof ld.start_session === "function") {
+            if (key) ld.start_session(key); else ld.start_session();
+          }
+        } catch (err) {
+          started = false;
+          fail("Could not start session: " + (err && err.message ? err.message : err));
+        }
+      }, 420);
+      return;
+    }
+    pw.value = "";
+    fail($("#caps").classList.contains("on") ? "Wrong password. Caps Lock is on." : "Wrong password. Try again.");
+    setTimeout(begin, 180);
+  }
+
+  form.addEventListener("animationend", e => { if (e.target === form) form.classList.remove("shake"); });
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    if (busy) return;
+    if (!pw.value) return fail("Enter your password to log in.");
+    const ld = window.lightdm;
+    if (!ld) return fail("LightDM bridge inactive (browser preview).");
+    setBusy(true); msg.textContent = ""; msg.className = "msg";
+    if (ld.in_authentication && typeof ld.respond === "function") ld.respond(pw.value);
+    else if (typeof ld.authenticate === "function") { pendingSecret = pw.value; begin(); }
+  });
+
+  pw.addEventListener("input", () => {
+    box.classList.remove("error");
+    if (!msg.classList.contains("caps")) { msg.textContent = ""; msg.className = "msg"; }
+  });
+
+  $("#reveal").addEventListener("click", e => {
+    const show = pw.type === "password";
+    pw.type = show ? "text" : "password";
+    e.currentTarget.textContent = show ? "Hide" : "Show";
+    e.currentTarget.setAttribute("aria-pressed", String(show));
+    pw.focus();
+  });
+
+  const user = $("#username");
+  user.addEventListener("focus", () => { user.blur(); pw.focus(); });
+  user.addEventListener("mousedown", e => { e.preventDefault(); pw.focus(); });
+
+  document.addEventListener("keydown", e => {
+    if ($("#sheet").classList.contains("open") || $("#powerMenu").classList.contains("open")) return;
+    if (document.activeElement !== pw && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) pw.focus();
+  });
+  setTimeout(() => pw.focus(), 200);
+
+  function wire() {
+    if (wired) return;
+    const ld = window.lightdm;
+    if (!ld || !ld.show_prompt || typeof ld.show_prompt.connect !== "function") return;
+    if (ld.show_message && typeof ld.show_message.connect === "function") ld.show_message.connect(onMessage);
+    ld.show_prompt.connect(onPrompt);
+    if (ld.authentication_complete && typeof ld.authentication_complete.connect === "function") {
+      ld.authentication_complete.connect(onComplete);
+    }
+    if (Array.isArray(ld.sessions) && ld.sessions.length) {
+      const sel = $("#sessionSelect"); sel.innerHTML = "";
+      ld.sessions.forEach(s => sel.add(new Option(s.name || s.key, s.key)));
+      const preferred = ld.sessions.some(s => s.key === "i3") ? "i3" : ld.sessions[0].key;
+      settings.session = ld.sessions.some(s => s.key === settings.session) ? settings.session : preferred;
+      sel.value = settings.session; syncSessionUI(); save();
+    }
+    wired = true;
+    setTimeout(begin, 80);
+  }
+
+  return { wire };
+})();
+
+/* ==========================================================================
+   POWER MENU
+   ========================================================================== */
+const powerBtn = $("#openPower"), powerMenu = $("#powerMenu");
+function closePower() { powerMenu.classList.remove("open"); powerBtn.setAttribute("aria-expanded", "false"); }
+powerBtn.addEventListener("click", e => {
+  e.stopPropagation();
+  const open = !powerMenu.classList.contains("open");
+  powerMenu.classList.toggle("open", open);
+  powerBtn.setAttribute("aria-expanded", String(open));
+  if (open) $("button", powerMenu).focus();
+});
+document.addEventListener("click", e => {
+  if (!powerMenu.contains(e.target) && e.target !== powerBtn && !powerBtn.contains(e.target)) closePower();
+});
+powerMenu.addEventListener("keydown", e => {
+  const items = $$("button", powerMenu);
+  const idx = items.indexOf(document.activeElement);
+  if (e.key === "ArrowDown") { e.preventDefault(); items[(idx + 1) % items.length].focus(); }
+  if (e.key === "ArrowUp")   { e.preventDefault(); items[(idx - 1 + items.length) % items.length].focus(); }
+});
+$$("[data-power]", powerMenu).forEach(b => b.addEventListener("click", () => {
+  const action = b.dataset.power; closePower();
+  const ld = window.lightdm;
+  if (ld && typeof ld[action] === "function") return ld[action]();
+  notice(`${b.textContent.trim()} unavailable in preview`);
+  $("#password").focus();
+}));
+
+/* ==========================================================================
+   SETTINGS SHEET
+   ========================================================================== */
+(() => {
+  const sheet = $("#sheet"), scrim = $("#scrim"), opener = $("#openSettings");
+
+  const open = () => {
+    closePower();
+    if (wallGridDirty) buildWallGrid();
+    sheet.classList.add("open");
+    scrim.classList.add("open");
+    document.body.classList.add("sheet-open");
+    setTimeout(() => $("#closeSettings").focus(), 40);
+  };
+  const close = () => {
+    sheet.classList.remove("open");
+    scrim.classList.remove("open");
+    document.body.classList.remove("sheet-open");
+    $("#password").focus();
+  };
+  opener.addEventListener("click", open);
+  $("#closeSettings").addEventListener("click", close);
+  scrim.addEventListener("click", close);
+
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    if (sheet.classList.contains("open")) close();
+    if (powerMenu.classList.contains("open")) closePower();
+  });
+
+  function seg(id, key, after) {
+    const el = $(id);
+    const sync = () => $$("button", el).forEach(b => b.setAttribute("aria-checked", String(b.dataset.val === settings[key])));
+    $$("button", el).forEach(b => b.addEventListener("click", () => { settings[key] = b.dataset.val; save(); sync(); after(); }));
+    sync();
+    return sync;
+  }
+  const syncMotion = seg("#motionSeg", "motion", applyMotion);
+  const syncSecond = seg("#secondSeg", "secondHand", Clock.apply);
+
+  const toggles = [
+    ["#optStars", "stars", () => Stars.setVisible(settings.stars)],
+    ["#optClock", "showClock", Clock.apply],
+    ["#optNumerals", "numerals", Clock.apply],
+  ];
+  const syncToggles = () => toggles.forEach(([id, k]) => { $(id).checked = !!settings[k]; });
+  toggles.forEach(([id, k, after]) => $(id).addEventListener("change", e => { settings[k] = e.target.checked; save(); after(); }));
+  syncToggles();
+
+  /* sliders: apply at most once per frame */
+  let fRaf = 0;
+  const scheduleFilters = () => {
+    if (fRaf) return;
+    fRaf = requestAnimationFrame(() => { fRaf = 0; applyWallpaperFilters(); });
+  };
+
+  const blur = $("#blurRange");
+  blur.value = settings.blur;
+  blur.addEventListener("input", () => { settings.blur = +blur.value; scheduleFilters(); });
+  blur.addEventListener("change", save);
+
+  const dim = $("#dimRange");
+  dim.value = settings.dim;
+  dim.addEventListener("input", () => { settings.dim = +dim.value; scheduleFilters(); });
+  dim.addEventListener("change", save);
+
+  const sessionSel = $("#sessionSelect");
+  CONFIG.SESSIONS.forEach(s => sessionSel.add(new Option(s, s)));
+  sessionSel.value = settings.session;
+  sessionSel.addEventListener("change", () => { settings.session = sessionSel.value; syncSessionUI(); save(); });
+
+  $("#reset").addEventListener("click", () => {
+    Object.assign(settings, DEFAULTS);
+    save(); syncMotion(); syncSecond(); syncToggles();
+    blur.value = settings.blur; dim.value = settings.dim;
+    sessionSel.value = settings.session; syncSessionUI();
+    applyWallpaperFilters(); applyWallpaper(true); applyMotion();
+    Stars.setVisible(settings.stars); Clock.apply();
+    notice("Defaults restored");
+  });
+})();
+
+/* ==========================================================================
+   BOOT
+   ========================================================================== */
+function boot() {
+  renderIdentity();
+  applyWallpaperFilters();
+  applyMotion();
+  Stars.setVisible(settings.stars);
+  Clock.apply();
+  initWallpapers();
+  Auth.wire();
+}
+
+window.addEventListener("GreeterReady", () => {
+  initWallpapers();
+  Auth.wire();
+});
+
+boot();
+</script>
+</body>
+</html>

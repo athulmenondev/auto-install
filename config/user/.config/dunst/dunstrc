@@ -1,0 +1,99 @@
+[global]
+    ### Display ###
+    follow = mouse
+    origin = top-center
+    
+    # Options: none, do_action, close_current, close_all, context_menu
+    mouse_left_click = do_action
+    mouse_middle_click = close_current 
+    mouse_right_click = close_all
+    
+    # Restored your exact offset and variable width
+    offset = (13, 35) 
+    width = (200, 800)
+    height = (30, 200)
+    
+    # Global overrides to ignore app-requested timeouts
+    #ignore_dbus_timeout = yes
+    override_dbus_timeout = yes
+    ignore_dbusclose = true
+    
+    indicate_hidden = yes
+    shrink = yes
+    
+    # Restored your exact transparency value
+    transparency = 70 
+    
+    separator_height = 2
+    padding = 12
+    horizontal_padding = 15
+    frame_width = 3
+    frame_color = "#7dcfff"
+    sort = yes
+    idle_threshold = 0
+    
+    # Using a dark translucent background for the 'Blur' to catch
+    background = "#1a1b26"
+    foreground = "#ffffff"
+
+    ### Text ###
+    font = Hack Nerd Font 10
+    markup = full
+    # Added Pango markup for that professional iOS look
+    format = "<span foreground='#7dcfff' font_desc='Hack Nerd Font Bold 10'>%a</span>\n<b>%s</b>\n%b"
+    alignment = center
+    vertical_alignment = center
+    show_age_threshold = -1
+    word_wrap = no
+    ellipsize = middle
+    ignore_newline = no
+    stack_duplicates = true
+    hide_duplicate_count = true
+    show_indicators = no
+
+    ### Icons ###
+    icon_position = left
+    max_icon_size = 48
+
+    ### Misc ###
+    corner_radius = 15
+    dmenu = /usr/bin/dmenu -p dunst:
+    browser = /usr/bin/firefox -new-tab
+    title = Dunst
+    class = Dunst
+
+[urgency_low]
+    background = "#2A2F3AAA"
+    foreground = "#AAB2C0"
+    timeout = 2
+    override_dbus_timeout = yes
+
+[urgency_normal]
+    # Restored your alpha logic from your snippet
+    background = "#202632AA"
+    foreground = "#ffffff"
+    timeout = 5
+    override_dbus_timeout = yes
+
+[urgency_critical]
+    background = "#ff0000ff"
+    foreground = "#ffffffff"
+    timeout = 0
+    override_dbus_timeout = yes
+
+### Rules ###
+
+# This specifically targets the log data you provided
+[google-chrome]
+    appname = "Google Chrome"
+    desktop_entry = "google-chrome"
+    timeout = 5
+    override_dbus_timeout = yes
+    set_transient = yes
+    script= ~/Files/Scripts/notify_sound.sh
+[test app]
+	appname= "Testing-app"
+	background= "#0000FF"
+	msg_urgency= low
+	override_dbus_timeout=true
+	timeout=4s

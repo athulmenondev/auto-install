@@ -1,0 +1,289 @@
+set $mod Mod4
+set $Scripts __HOME__/Files/Scripts
+#exec --no-startup-id systemd-run --user wal -i __HOME__/pictures/wallpaper.jpg
+
+#font pango:Agave Nerd Font 10
+font pango:Stack Sans Headline Medium 10
+
+#exec --no-startup-id xrdb -merge ~/.cache/wal/colors.Xresources
+#i3bar(pywall)
+#set_from_resource $bar-text-color i3wm.color0 #D8DEE9
+#set_from_resource $bar-inactive-text-color i3wm.color15 #4C566A
+#set_from_resource $bar-bg-color i3wm.color7 #2E3440
+#set_from_resource $bar-inactive-bg-color i3wm.color10 #3B4252
+#set $bar-urgent-bg-color #E53935
+
+#fix
+#i3bar(pywall)
+# Using 'set' with hardcoded values ensures i3 can parse the config on startup,
+# avoiding the "set_from_resource" error when Xresources haven't loaded yet.
+#set $bar-text-color #D8DEE9
+#set $bar-inactive-text-color #4C566A
+#set $bar-bg-color #2E3440
+#set $bar-inactive-bg-color #3B4252
+#set $bar-urgent-bg-color #E53935
+
+
+exec --no-startup-id dex --autostart --environment i3
+exec --no-startup-id xss-lock --transfer-sleep-lock -- __HOME__/Files/Scripts/ricelock/ricelock.sh
+#exec --no-startup-id fusuma -d
+#exec --no-startup-id snixembed
+#exec --no-startup-id iwgtk -i
+#exec --no-startup-id wal -i __HOME__/Pictures/wallpaper.jpg
+
+#set $refresh_i3status killall -SIGUSR1 i3status
+set $refresh_i3status killall -SIGUSR1 i3blocks
+
+#keybinds
+bindsym XF86AudioRaiseVolume exec --no-startup-id pactl set-sink-volume @DEFAULT_SINK@ +10% && $refresh_i3status
+bindsym XF86AudioLowerVolume exec --no-startup-id pactl set-sink-volume @DEFAULT_SINK@ -10% && $refresh_i3status
+bindsym XF86AudioMute exec --no-startup-id pactl set-sink-mute @DEFAULT_SINK@ toggle && $refresh_i3status
+bindsym XF86AudioMicMute exec --no-startup-id pactl set-source-mute @DEFAULT_SOURCE@ toggle && $refresh_i3status
+
+bindsym XF86MonBrightnessUp exec --no-startup-id brightnessctl set +5%
+bindsym XF86MonBrightnessDown exec --no-startup-id brightnessctl set 5%-
+
+#bindsym $mod+Return exec --no-startup-id kitty
+bindsym $mod+Shift+q kill
+
+bindsym $mod+d exec --no-startup-id dmenu_run -fn "Stack Sans Headline Medium 10" -nb "#2E3440" -nf "#D8DEE9" -sb "#434C5E" -sf "#E5E9F0" -p "Run:"
+#bindsym $mod+d exec --no-startup-id dmenu_run -fn "Stack Sans Headline Medium 10" -nb "$bar-text-color" -nf "#D8DEE9" -sb "#434C5E" -sf "FFFFFF" -p "Run:"
+
+bindsym $mod+Shift+d exec rofi -show drun
+
+# change focus
+bindsym $mod+j focus left
+bindsym $mod+k focus down
+bindsym $mod+l focus up
+bindsym $mod+semicolon focus right
+
+# alternatively, you can use the cursor keys:
+bindsym $mod+Left focus left
+bindsym $mod+Down focus down
+bindsym $mod+Up focus up
+bindsym $mod+Right focus right
+
+# move focused window
+bindsym $mod+Shift+j move left
+bindsym $mod+Shift+k move down
+bindsym $mod+Shift+l move up
+bindsym $mod+Shift+semicolon move right
+
+# alternatively, you can use the cursor keys:
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Down move down
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Right move right
+
+bindsym $mod+h split h
+bindsym $mod+v split v
+
+bindsym $mod+f fullscreen toggle
+
+bindsym $mod+s layout stacking
+bindsym $mod+w layout tabbed
+bindsym $mod+e layout toggle split
+
+# toggle tiling / floating
+bindsym $mod+Shift+space floating toggle
+
+# change focus between tiling / floating windows
+bindsym $mod+space focus mode_toggle
+
+# focus the parent container
+#bindsym $mod+a focus parent
+
+# focus the child container
+#bindsym $mod+d focus child
+
+# Use Mouse+$mod to drag floating windows to their wanted position
+floating_modifier $mod
+tiling_drag modifier titlebar
+
+bindsym $mod+Shift+c reload
+bindsym $mod+Shift+r restart
+
+mode "resize" {
+        # These bindings trigger as soon as you enter the resize mode
+
+        # Pressing left will shrink the window’s width.
+        # Pressing right will grow the window’s width.
+        # Pressing up will shrink the window’s height.
+        # Pressing down will grow the window’s height.
+        bindsym j resize shrink width 10 px or 10 ppt
+        bindsym k resize grow height 10 px or 10 ppt
+        bindsym l resize shrink height 10 px or 10 ppt
+        bindsym semicolon resize grow width 10 px or 10 ppt
+
+        # same bindings, but for the arrow keys
+        bindsym Left resize shrink width 10 px or 10 ppt
+        bindsym Down resize grow height 10 px or 10 ppt
+        bindsym Up resize shrink height 10 px or 10 ppt
+        bindsym Right resize grow width 10 px or 10 ppt
+
+        # back to normal: Enter or Escape or $mod+r
+        bindsym Return mode "default"
+        bindsym Escape mode "default"
+        bindsym $mod+r mode "default"
+}
+
+bindsym $mod+Tab mode "Cycle scratchpad"; scratchpad show
+mode "Cycle scratchpad"{     
+  bindsym $mod+Tab scratchpad show; scratchpad show     
+  bindsym Return mode "default"
+  bindsym Escape mode "default"
+}
+
+bindsym $mod+r mode "resize"
+
+#workspace
+set $ws1 "1"
+set $ws2 "2"
+set $ws3 "3"
+set $ws4 "4"
+set $ws5 "5"
+set $ws6 "6"
+set $ws7 "7"
+set $ws8 "8"
+set $ws9 "9"
+set $ws10 "10"
+#workspace "9" output HDMI-1
+#workspace "10" output HDMI-1
+
+
+# switch to workspace
+bindsym $mod+1 workspace number $ws1
+bindsym $mod+2 workspace number $ws2
+bindsym $mod+3 workspace number $ws3
+bindsym $mod+4 workspace number $ws4
+bindsym $mod+5 workspace number $ws5
+bindsym $mod+6 workspace number $ws6
+bindsym $mod+7 workspace number $ws7
+bindsym $mod+8 workspace number $ws8
+bindsym $mod+9 workspace number $ws9
+bindsym $mod+0 workspace number $ws10
+
+# move focused container to workspace
+bindsym $mod+Shift+1 move container to workspace number $ws1
+bindsym $mod+Shift+2 move container to workspace number $ws2
+bindsym $mod+Shift+3 move container to workspace number $ws3
+bindsym $mod+Shift+4 move container to workspace number $ws4
+bindsym $mod+Shift+5 move container to workspace number $ws5
+bindsym $mod+Shift+6 move container to workspace number $ws6
+bindsym $mod+Shift+7 move container to workspace number $ws7
+bindsym $mod+Shift+8 move container to workspace number $ws8
+bindsym $mod+Shift+9 move container to workspace number $ws9
+bindsym $mod+Shift+0 move container to workspace number $ws10
+
+
+
+#set_from_resource $bg-color i3wm.color7 
+#set_from_resource $inactive-bg-color i3wm.color2 
+#set_from_resource $$text-color i3wm.color3
+#set_from_resource $inactive-text-color i3wm.color3
+#set_from_resource $urgent-bg-color i3wm.color11
+#set_from_resource $
+
+#original
+set $bg-color            #2f343f
+set $inactive-bg-color   #2f343f
+set $text-color          #f3f4f5
+set $inactive-text-color #676E7D
+set $urgent-bg-color     #E53935
+
+# window colors
+#                       border              background         text                 indicator
+client.focused          $bg-color           $bg-color          $text-color          #00ff00
+client.unfocused        $inactive-bg-color $inactive-bg-color $inactive-text-color #00ff00
+client.focused_inactive $inactive-bg-color $inactive-bg-color $inactive-text-color #00ff00
+client.urgent           $urgent-bg-color    $urgent-bg-color   $text-color          #00ff00
+
+#i3bar
+set_from_resource $bar-text-color i3wm.color0 #D8DEE9
+set_from_resource $bar-inactive-text-color i3wm.color15 #4C566A
+set_from_resource $bar-bg-color i3wm.color7 #2E3440
+set_from_resource $bar-inactive-bg-color i3wm.color10 #3B4252
+set $bar-urgent-bg-color #E53935 
+
+
+hide_edge_borders both
+for_window [class="^.*"] border pixel 0
+
+exec --no-startup-id "picom -b"
+bar {
+    i3bar_command i3bar --transparency
+    status_command SCRIPT_DIR='__HOME__/Files/Scripts' i3blocks -c ~/.config/i3/i3blocks.conf
+    
+    colors {
+        background #00000000
+        separator #757575    
+        #                  border                 background             text
+        focused_workspace  $bar-bg-color          $bar-bg-color          $bar-text-color
+        inactive_workspace $bar-inactive-bg-color $bar-inactive-bg-color $bar-inactive-text-color
+        urgent_workspace   $bar-urgent-bg-color   $bar-urgent-bg-color   $text-color
+    }
+    padding 2
+    separator_symbol |
+    position top
+}
+gaps inner 10
+gaps outer 5
+smart_gaps on
+
+#bar-orginal-colors
+#		#                  border             background         text
+#		focused_workspace  $bg-color          $bg-color          $text-color
+#		inactive_workspace $inactive-bg-color $inactive-bg-color $inactive-text-color
+#		urgent_workspace   $urgent-bg-color   $urgent-bg-color   $text-color
+	
+
+
+##variables
+set $terminal "alacritty"
+set $fancy_terminal "kitty"
+
+bindsym $mod+Return exec --no-startup-id $terminal
+bindsym $mod+Shift+Return exec --no-startup-id $fancy_terminal
+bindsym $mod+Shift+P move scratchpad
+bindsym $mod+P scratchpad show
+bindsym Mod4+Mod1+s sticky toggle
+
+#custom(keybinds)
+bindsym $mod+Shift+i exec intellij
+bindsym $mod+t exec thunar
+bindsym $mod+Shift+v exec diodon
+bindsym $mod+Shift+z exec --no-startup-id ~/Files/Scripts/ricelock/ricelock.sh
+bindsym $mod+Shift+x exec --no-startup-id ~/Files/Scripts/ricelock/ricelock.sh
+bindsym $mod+Shift+Mod1+z exec --no-startup-id ~/Files/Scripts/custom_lock.sh
+bindsym $mod+Shift+m exec --no-startup-id setxkbmap us
+bindsym Mod1+F4 exec bash ~/Files/Scripts/shutdown_menu.sh
+bindsym XF86PowerOff exec bash ~/Files/Scripts/shutdown_menu.sh
+bindsym $mod+Shift+e exec i3-msg exit
+bindsym $mod+Shift+f exec i3-msg bar mode toggle
+bindsym $mod+Print exec flameshot gui
+bindsym $mod+Shift+Print exec flameshot full -p ~/Pictures
+#bindsym $mod+Shift+w exec ~/Files/Scripts/wsh.sh
+bindsym $mod+Ctrl+w exec --no-startup-id systemd-run --user __HOME__/Files/Scripts/wsl.sh
+bindsym $mod+Shift+w exec --no-startup-id systemd-run --user __HOME__/Files/Scripts/wsh.sh
+bindsym $mod+Shift+g exec flatpak run org.gimp.GIMP
+bindsym $mod+Shift+a exec snap run whatsapp-linux-app
+
+#custom(startup or reload)
+exec --no-startup-id __HOME__/Files/Scripts/sudoComannds.sh
+exec_always --no-startup-id __HOME__/Files/Scripts/monitor_setup.sh
+exec --no-startup-id i3-msg 'workspace 10; exec alacritty -e tty-clock -c -C 5 -s'
+
+#exec_always feh --bg-fill __HOME__/Pictures/wallpaper.jpg
+#exec_always wal -i __HOME__/Pictures/wallpaper.jpg
+#bindsym $mod+t exec wal -i __HOME__/Pictures/wallpaper.jpg
+exec --no-startup-id exec feh --bg-fill __HOME__/Pictures/wallpaper.jpg
+
+
+
+#load colors using pywall
+#exec --no-startup-id xrdb -merge $HOME/.cache/wal/colors.Xresources
+#exec_always --no-startup-id $Scripts/wall.sh
+# if U use colmak uncomment this line
+#exec_always --no-startup-id bash -c "sleep 1 && setxkbmap us -variant colemak"
+
+

@@ -1,0 +1,11 @@
+/* Rofi config file */
+configuration {
+    font: "Hack Nerd Font 12";
+    show-icons: true;
+    display-window: "Window";
+    display-drun: "Search";
+}
+
+@theme "./themes/rounded-corners-purple"
+
+

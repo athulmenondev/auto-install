@@ -1,0 +1,24 @@
+branding:
+    background_images_dir: /usr/share/backgrounds/custom
+    logo_image: /usr/share/backgrounds/custom/wallpaper.jpg
+    user_image: /usr/share/backgrounds/custom/wallpaper.jpg
+
+greeter:
+    debug_mode: False
+    detect_theme_errors: True
+    screensaver_timeout: 300
+    secure_mode: True
+    theme: custom
+    icon_theme:
+    time_language:
+
+layouts:
+- us colemak
+- us
+
+features:
+    battery: True
+    backlight:
+        enabled: False
+        value: 10
+        steps: 0
